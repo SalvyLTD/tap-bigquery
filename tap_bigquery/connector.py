@@ -281,6 +281,31 @@ class BigQueryConnector(SQLConnector):
 
         return objects
 
+    def discover_catalog_entries(
+        self,
+        *,
+        exclude_schemas: t.Sequence[str] = (),
+        reflect_indices: bool = True,  # noqa: ARG002
+    ) -> list[dict]:
+        """Discover one object at a time through `get_object_names`.
+
+        singer-sdk's bulk reflection skips `filter_tables` and passes BigQuery's
+        `dataset.table` names back with the dataset as schema, which
+        sqlalchemy-bigquery then reads as the project.
+        """
+        engine = self._engine
+        inspected = sqlalchemy.inspect(engine)
+        return [
+            self.discover_catalog_entry(
+                engine, inspected, schema_name, table_name, is_view
+            ).to_dict()
+            for schema_name in self.get_schema_names(engine, inspected)
+            if schema_name not in exclude_schemas
+            for table_name, is_view in self.get_object_names(
+                engine, inspected, schema_name
+            )
+        ]
+
     def get_schema_names(self, engine: Engine, inspected: Inspector) -> list[str]:
         """Return a list of schema names in DB, or overrides with user-provided values.
 
